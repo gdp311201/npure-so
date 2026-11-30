@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { formatRupiah } from '@/lib/utils/format'
 import ProductFormModal from '../product-form-modal'
-import HideProductModal from '../tracking/hide-product-modal'
+import HideProductModal from '../hide-product-modal'
 
 interface Product {
   id: string
