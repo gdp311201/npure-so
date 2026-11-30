@@ -7,6 +7,7 @@ import { formatRupiah } from '@/lib/utils/format'
 interface Product {
   id: string
   name: string
+  barcode: string | null
   is_active: boolean
   current_price: number | bigint | null
   current_stock: number
@@ -26,6 +27,7 @@ export default function ProductFormModal({
   onSaved: () => void
 }) {
   const [name, setName] = useState(product?.name || '')
+  const [barcode, setBarcode] = useState(product?.barcode || '')
   const [price, setPrice] = useState(product?.current_price ? String(Number(product.current_price)) : '')
   const [initialStock, setInitialStock] = useState('0')
   const [showPriceChange, setShowPriceChange] = useState(false)
@@ -49,10 +51,10 @@ export default function ProductFormModal({
 
       const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
 
-      // 1. Insert product
+      // 1. Insert product (with barcode)
       const { data: newProduct, error: prodError } = await supabase
         .from('products')
-        .insert({ name: name.trim(), is_active: true, created_by: user.id })
+        .insert({ name: name.trim(), barcode: barcode.trim() || null, is_active: true, created_by: user.id })
         .select('id')
         .single()
       if (prodError) throw new Error(prodError.message)
@@ -95,13 +97,20 @@ export default function ProductFormModal({
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Not authenticated')
 
-      // Update name if changed
-      if (name.trim() !== product.name) {
-        const { error: nameError } = await supabase
+      // Build updates object — only update fields that changed
+      const updates: any = { updated_by: user.id }
+      if (name.trim() !== product.name) updates.name = name.trim()
+      if ((barcode.trim() || null) !== (product.barcode || null)) {
+        updates.barcode = barcode.trim() || null
+      }
+
+      // Only run update if there are changes beyond updated_by
+      if (Object.keys(updates).length > 1) {
+        const { error: updateError } = await supabase
           .from('products')
-          .update({ name: name.trim(), updated_by: user.id })
+          .update(updates)
           .eq('id', product.id)
-        if (nameError) throw new Error(nameError.message)
+        if (updateError) throw new Error(updateError.message)
       }
 
       // Add new price if provided
@@ -150,6 +159,22 @@ export default function ProductFormModal({
               placeholder="Contoh: Cica Clear Pad 100gr"
               className="custom-input w-full rounded-lg py-2 px-3 text-sm"
             />
+          </div>
+
+          {/* Barcode — NEW field (after Name, before Harga) */}
+          <div>
+            <label className="block text-[10px] font-bold uppercase text-pink-900/70 mb-1">Barcode (opsional)</label>
+            <input
+              type="text"
+              value={barcode}
+              onChange={(e) => setBarcode(e.target.value)}
+              placeholder="Contoh: 8997240891876"
+              className="custom-input w-full rounded-lg py-2 px-3 text-sm font-mono"
+              inputMode="numeric"
+            />
+            <p className="text-[9px] text-pink-700/50 mt-0.5">
+              EAN-13 (13 digit). Dipakai buat cari produk cepat di menu Produk & Transaksi.
+            </p>
           </div>
 
           {mode === 'add' ? (
