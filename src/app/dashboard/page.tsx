@@ -1,46 +1,80 @@
 import { createClient } from '@/lib/supabase/server'
 import AppShell from '@/components/layout/app-shell'
 import LiveClock from '@/components/dashboard/live-clock'
+import MonthYearSelector from '@/components/dashboard/month-year-selector'
 import { formatRupiah } from '@/lib/utils/format'
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
+}) {
   const supabase = await createClient()
+  const params = await searchParams
 
-  // Jakarta timezone date
-  const jakartaDate = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
-  const currentMonth = jakartaDate.slice(0, 7)
+  // === Jakarta timezone — current date/month/year ===
+  const jakartaDate = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' }) // YYYY-MM-DD
+  const currentYear = Number(jakartaDate.slice(0, 4))
+  const currentMonthNum = Number(jakartaDate.slice(5, 7))
+  const currentMonth = jakartaDate.slice(0, 7) // YYYY-MM
+
+  // === Selected month/year from URL params (default = current) ===
+  // MonthYearSelector always sends both month & year together
+  const monthParam = typeof params.month === 'string' ? params.month : undefined
+  const yearParam = typeof params.year === 'string' ? params.year : undefined
+
+  const selectedMonth = monthParam ? Number(monthParam) : currentMonthNum
+  const selectedYear = yearParam ? Number(yearParam) : currentYear
+
+  // Build selected period string (YYYY-MM)
+  const selectedPeriod = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`
+
+  // Calculate date range for selected month
+  const lastDay = new Date(selectedYear, selectedMonth, 0).getDate()
+  const startDate = `${selectedPeriod}-01`
+  const isCurrentMonthSelected = selectedPeriod === currentMonth
+  const endDate = isCurrentMonthSelected ? jakartaDate : `${selectedPeriod}-${String(lastDay).padStart(2, '0')}`
 
   // ✅ Parallel queries — semua fetch jalan bareng
   const [
     { data: todaySales },
     { data: monthlyConfig },
     { data: monthSales },
+    { data: sellInData },
     { data: focusProducts },
     { data: lowStockProducts },
   ] = await Promise.all([
-    // Today's sales
+    // Today's sales (UNCHANGED — always today, regardless of month selection)
     supabase
       .from('sales')
       .select('total_qty, net_amount')
       .eq('transaction_date', jakartaDate),
-    // Monthly config
+    // Monthly config — selected period
     supabase
       .from('monthly_config')
       .select('target_omset, discount_rate')
-      .eq('period', currentMonth)
+      .eq('period', selectedPeriod)
       .single(),
-    // This month's sales
+    // Selected month's sales (sell-out achievement)
     supabase
       .from('sales')
       .select('net_amount')
-      .gte('transaction_date', `${currentMonth}-01`)
-      .lte('transaction_date', jakartaDate),
-    // Focus products progress
+      .gte('transaction_date', startDate)
+      .lte('transaction_date', endDate),
+    // SELL IN data — selected period (NEW)
+    supabase
+      .from('stock_transactions')
+      .select('qty, unit_price, product_id')
+      .eq('type', 'sell_in')
+      .eq('is_deleted', false)
+      .gte('transaction_date', startDate)
+      .lte('transaction_date', endDate),
+    // Focus products progress — selected period
     supabase
       .from('v_focus_progress')
       .select('*')
-      .eq('period', currentMonth),
-    // Low stock products (fetch id + more items for smart analysis)
+      .eq('period', selectedPeriod),
+    // Low stock products (UNCHANGED — current stock, not per month)
     supabase
       .from('v_product_summary')
       .select('id, name, current_stock')
@@ -68,24 +102,28 @@ export default async function DashboardPage() {
     has_sales: (sellOutQtyMap.get(p.id) || 0) > 0,
     sold_qty: sellOutQtyMap.get(p.id) || 0,
   })).sort((a, b) => {
-    // Sort: has_sales first (sold-out = restock urgent), then dead stock
     if (a.has_sales && !b.has_sales) return -1
     if (!a.has_sales && b.has_sales) return 1
     return a.current_stock - b.current_stock
   }).slice(0, 8)
 
-  // Calculate today's stats
+  // Calculate today's stats (UNCHANGED)
   const todaySellOutQty = todaySales?.reduce((sum, s) => sum + s.total_qty, 0) || 0
   const todayOmset = todaySales?.reduce((sum, s) => sum + Number(s.net_amount), 0) || 0
   const todayCustomers = todaySales?.length || 0
 
-  // Calculate monthly achievement
+  // Calculate monthly achievement (selected period)
   const monthOmset = monthSales?.reduce((sum, s) => sum + Number(s.net_amount), 0) || 0
   const targetOmset = Number(monthlyConfig?.target_omset || 0)
   const achievementPct = targetOmset > 0 ? (monthOmset / targetOmset) * 100 : 0
   const remainingOmset = Math.max(targetOmset - monthOmset, 0)
 
-  // Format date display
+  // Calculate SELL IN stats (NEW)
+  const sellInValue = sellInData?.reduce((sum, tx) => sum + (Number(tx.qty) * Number(tx.unit_price || 0)), 0) || 0
+  const sellInSkuCount = new Set(sellInData?.map(tx => tx.product_id)).size
+  const sellInTotalPcs = sellInData?.reduce((sum, tx) => sum + Number(tx.qty), 0) || 0
+
+  // Format date display (today's date — unchanged)
   const dateDisplay = new Date().toLocaleDateString('id-ID', {
     weekday: 'long',
     day: 'numeric',
@@ -97,13 +135,18 @@ export default async function DashboardPage() {
   return (
     <AppShell title="Dashboard">
       <div className="space-y-4">
-        {/* Live date + clock */}
-        <div className="text-center space-y-0.5">
+        {/* Live date + clock + month/year selector */}
+        <div className="text-center space-y-1">
           <p className="text-xs text-pink-800/70 font-medium">{dateDisplay}</p>
           <LiveClock />
+          <MonthYearSelector
+            currentYear={currentYear}
+            selectedMonth={selectedMonth}
+            selectedYear={selectedYear}
+          />
         </div>
 
-        {/* Stats tiles — 3 columns */}
+        {/* Stats tiles — 3 columns (UNCHANGED: always today) */}
         <div className="grid grid-cols-3 gap-2">
           <div className="glass-mini rounded-xl p-3 text-center">
             <p className="text-[9px] font-bold uppercase text-pink-900/60 mb-0.5">Sell-Out</p>
@@ -128,7 +171,7 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        {/* Monthly target card — premium gradient with sweep effect */}
+        {/* === Monthly Target card (selected period) === */}
         <div className="asset-card premium-sweep-wrapper rounded-2xl p-4 relative overflow-hidden">
           <div className="premium-sweep" />
           <div className="relative z-10">
@@ -137,7 +180,7 @@ export default async function DashboardPage() {
                 🎯 Monthly Target
               </h2>
               <span className="text-[10px] font-bold text-white/80 bg-white/20 px-2 py-0.5 rounded-full backdrop-blur-sm">
-                {currentMonth}
+                {selectedPeriod}
               </span>
             </div>
 
@@ -171,7 +214,47 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        {/* Focus products section */}
+        {/* === SELL IN card (NEW — selected period) === */}
+        <div className="asset-card rounded-2xl p-4 relative overflow-hidden"
+          style={{
+            background: 'linear-gradient(135deg, rgba(6, 78, 59, 0.95) 0%, rgba(16, 122, 87, 0.9) 100%)',
+          }}
+        >
+          <div className="relative z-10">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-xs font-bold text-white/90 flex items-center gap-1">
+                📥 Sell In
+              </h2>
+              <span className="text-[10px] font-bold text-white/80 bg-white/20 px-2 py-0.5 rounded-full backdrop-blur-sm">
+                {selectedPeriod}
+              </span>
+            </div>
+
+            {/* Total value */}
+            <div className="mb-3">
+              <div className="flex items-baseline gap-2">
+                <span className="text-lg font-black text-white font-mono">
+                  {formatRupiah(sellInValue)}
+                </span>
+                <span className="text-[10px] text-white/60">
+                  total value
+                </span>
+              </div>
+            </div>
+
+            {/* SKU + pcs stats */}
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-white">
+                {sellInSkuCount} SKU
+              </span>
+              <span className="text-[10px] text-white/70">
+                {sellInTotalPcs} pcs
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* === Focus products section (selected period) === */}
         {focusProducts && focusProducts.length > 0 && (
           <div>
             <h3 className="text-xs font-bold text-pink-950 mb-2 px-1 flex items-center gap-1">
@@ -217,7 +300,7 @@ export default async function DashboardPage() {
           </div>
         )}
 
-        {/* Low stock alert — smart (sold-out vs dead stock) */}
+        {/* === Low stock alert — smart (UNCHANGED: current stock) === */}
         {lowStockSmart.length > 0 && (
           <div>
             <h3 className="text-xs font-bold text-pink-950 mb-2 px-1 flex items-center gap-1">
@@ -249,7 +332,7 @@ export default async function DashboardPage() {
           </div>
         )}
 
-        {/* Quick actions */}
+        {/* === Quick actions === */}
         <div>
           <h3 className="text-xs font-bold text-pink-950 mb-2 px-1">⚡ Quick Actions</h3>
           <div className="grid grid-cols-3 gap-2">
