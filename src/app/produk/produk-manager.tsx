@@ -5,11 +5,12 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { formatRupiah } from '@/lib/utils/format'
 import ProductFormModal from './product-form-modal'
-import HideProductModal from './hide-product-modal'
+import HideProductModal from './tracking/hide-product-modal'
 
 interface Product {
   id: string
   name: string
+  barcode: string | null
   is_active: boolean
   current_price: number | bigint | null
   current_stock: number
@@ -36,7 +37,12 @@ export default function ProdukManager({ products }: { products: Product[] }) {
     if (tab === 'manage' && filter === 'aktif') result = result.filter((p) => p.is_active)
     if (search) {
       const q = search.toLowerCase()
-      result = result.filter((p) => p.name.toLowerCase().includes(q))
+      const qTrim = search.trim()
+      // Search by name OR barcode
+      result = result.filter((p) =>
+        p.name.toLowerCase().includes(q) ||
+        (p.barcode && p.barcode.includes(qTrim))
+      )
     }
     return result
   }, [products, tab, filter, search])
@@ -152,12 +158,12 @@ export default function ProdukManager({ products }: { products: Product[] }) {
       {/* ============ STOCK OVERVIEW TAB ============ */}
       {tab === 'stock' && (
         <div className="space-y-3">
-          {/* Search only — no add button */}
+          {/* Search — supports name & barcode */}
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="🔍 Cari produk..."
+            placeholder="🔍 Cari nama / barcode..."
             className="custom-input w-full rounded-xl py-2 px-3 text-sm"
           />
 
@@ -249,7 +255,7 @@ export default function ProdukManager({ products }: { products: Product[] }) {
       {/* ============ MANAGE PRODUK TAB ============ */}
       {tab === 'manage' && (
         <div className="space-y-3">
-          {/* Add button + search */}
+          {/* Add button + search — search supports name & barcode */}
           <div className="flex gap-2">
             <button
               onClick={() => setShowAddModal(true)}
@@ -261,7 +267,7 @@ export default function ProdukManager({ products }: { products: Product[] }) {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="🔍 Cari..."
+              placeholder="🔍 Cari nama / barcode..."
               className="custom-input flex-1 rounded-xl py-2 px-3 text-sm"
             />
           </div>
@@ -306,10 +312,18 @@ export default function ProdukManager({ products }: { products: Product[] }) {
                 >
                   <div className="flex items-start justify-between mb-2">
                     <div className="flex-1 pr-2">
+                      {/* Product name */}
                       <p className={`text-xs font-bold ${product.is_active ? 'text-pink-950' : 'product-name'}`}>
                         {product.name}
                       </p>
-                      <p className="text-[10px] text-pink-700/60">
+                      {/* Barcode — BETWEEN name & price (Option A: with icon) */}
+                      {product.barcode && (
+                        <p className="text-[10px] text-pink-700/50 font-mono mt-0.5">
+                          📦 {product.barcode}
+                        </p>
+                      )}
+                      {/* Price + Stock */}
+                      <p className="text-[10px] text-pink-700/60 mt-0.5">
                         {product.current_price ? formatRupiah(Number(product.current_price)) : 'Rp —'} · Stock: {product.current_stock}
                       </p>
                     </div>
