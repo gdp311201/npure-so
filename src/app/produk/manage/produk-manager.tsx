@@ -4,8 +4,8 @@ import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { formatRupiah } from '@/lib/utils/format'
-import ProductFormModal from './product-form-modal'
-import HideProductModal from './hide-product-modal'
+import ProductFormModal from '../product-form-modal'
+import HideProductModal from '../hide-product-modal'
 
 interface Product {
   id: string
