@@ -7,7 +7,7 @@ export default async function ManageProdukPage() {
 
   const { data: products } = await supabase
     .from('v_product_summary')
-    .select('id, name, is_active, current_price, current_stock, stock_status, low_stock_threshold')
+    .select('id, name, barcode, is_active, current_price, current_stock, stock_status, low_stock_threshold')
     .order('name')
 
   return (
