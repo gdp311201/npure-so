@@ -30,6 +30,17 @@ export default async function TransaksiPage() {
           </div>
         </a>
 
+        <a href="/transaksi/retur" className="block">
+          <div className="glass-retur rounded-2xl p-4 flex items-center gap-3 transition active:scale-95">
+            <div className="text-3xl">📤</div>
+            <div className="flex-1">
+              <h2 className="text-sm font-bold text-pink-950">Retur</h2>
+              <p className="text-xs text-pink-800/70">Barang dikembalikan ke supplier</p>
+            </div>
+            <div className="text-pink-400 text-lg">→</div>
+          </div>
+        </a>
+
         <a href="/transaksi/opname" className="block">
           <div className="glass-opname rounded-2xl p-4 flex items-center gap-3 transition active:scale-95">
             <div className="text-3xl">📋</div>
