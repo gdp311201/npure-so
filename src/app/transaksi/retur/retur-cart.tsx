@@ -137,10 +137,25 @@ export default function ReturCart({
       const savedItems = cart.length
       const savedQty = totalQty
 
+      // === Build CLEAN payload: explicit integers, strip current_stock ===
+      // (prevents any BigInt/serialization leak; guarantees qty is a positive int)
+      const payload = {
+        transaction_date: date,
+        items: cart.map((item) => ({
+          product_id: String(item.product_id),
+          name: String(item.name),
+          price: Number(item.price) || 0,
+          qty: Math.max(1, parseInt(String(item.qty), 10) || 1),
+        })),
+        note: note ? String(note) : null,
+      }
+
+      console.log('[retur-cart] sending payload:', JSON.stringify(payload))
+
       const response = await fetch('/api/retur', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ transaction_date: date, items: cart, note: note || null }),
+        body: JSON.stringify(payload),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Gagal menyimpan')
