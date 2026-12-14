@@ -210,18 +210,13 @@
      Receipt must stay: light bg + dark text for PNG export
      ============================================================ */
 
-  /* CRITICAL: Force dark base text + light bg ON the .receipt-paper element itself.
-     The element has class "text-pink-950" which is INVERTED to near-white (#ecfdf5).
-     This !important overrides that inversion so the base text is dark green. */
   .receipt-paper { color: #064e3b !important; background: #f0fdf4 !important; }
 
-  /* Backgrounds — light green (NOT dark/inverted) */
   .receipt-paper .bg-pink-50 { background: #ecfdf5 !important; }
   .receipt-paper .bg-pink-50\/60 { background: rgba(236, 253, 245, 0.6) !important; }
   .receipt-paper .bg-pink-100 { background: #d1fae5 !important; }
   .receipt-paper .bg-pink-100\/70 { background: rgba(209, 250, 229, 0.7) !important; }
 
-  /* Text — dark green (NOT light/inverted) */
   .receipt-paper .text-pink-400 { color: #34d399 !important; }
   .receipt-paper .text-pink-500 { color: #10b981 !important; }
   .receipt-paper .text-pink-600 { color: #059669 !important; }
@@ -232,26 +227,22 @@
   .receipt-paper .text-pink-900 { color: #064e3b !important; }
   .receipt-paper .text-pink-950 { color: #022c22 !important; }
 
-  /* Rose — original red (NOT teal/inverted) */
   .receipt-paper .text-rose-600 { color: #e11d48 !important; }
   .receipt-paper .text-rose-500 { color: #f43f5e !important; }
   .receipt-paper .text-rose-700 { color: #be123c !important; }
 
-  /* White text → dark green (readable on light bg) */
   .receipt-paper .text-white { color: #064e3b !important; }
   .receipt-paper .text-white\/90 { color: #064e3b !important; }
   .receipt-paper .text-white\/80 { color: #064e3b !important; }
   .receipt-paper .text-white\/70 { color: #064e3b !important; }
   .receipt-paper .text-white\/60 { color: #064e3b !important; }
 
-  /* Borders — light green (NOT dark/inverted) */
   .receipt-paper .border-pink-200 { border-color: #a7f3d0 !important; }
   .receipt-paper .border-pink-200\/60 { border-color: rgba(167, 243, 208, 0.6) !important; }
   .receipt-paper .border-pink-200\/50 { border-color: rgba(167, 243, 208, 0.5) !important; }
   .receipt-paper .border-pink-300 { border-color: #6ee7b7 !important; }
   .receipt-paper .border-pink-100\/40 { border-color: rgba(209, 250, 229, 0.4) !important; }
 
-  /* Gray text — force dark (visible on light receipt bg) */
   .receipt-paper .text-gray-400 { color: #9ca3af !important; }
   .receipt-paper .text-gray-500 { color: #6b7280 !important; }
   .receipt-paper .text-gray-600 { color: #4b5563 !important; }
@@ -259,20 +250,16 @@
   .receipt-paper .text-gray-800 { color: #1f2937 !important; }
   .receipt-paper .text-gray-900 { color: #111827 !important; }
 
-  /* Emerald — force original dark green (visible on light bg) */
   .receipt-paper .text-emerald-400 { color: #34d399 !important; }
   .receipt-paper .text-emerald-500 { color: #10b981 !important; }
   .receipt-paper .text-emerald-600 { color: #059669 !important; }
   .receipt-paper .text-emerald-700 { color: #047857 !important; }
 
-  /* Violet — keep original (visible on light bg) */
   .receipt-paper .text-violet-600 { color: #7c3aed !important; }
 
-  /* Amber — keep original (visible on light bg) */
   .receipt-paper .text-amber-600 { color: #d97706 !important; }
   .receipt-paper .text-amber-800 { color: #92400e !important; }
 
-  /* Slate — force dark (for hidden product text) */
   .receipt-paper .text-slate-500 { color: #64748b !important; }
   .receipt-paper .text-slate-600 { color: #475569 !important; }
 }
@@ -349,6 +336,13 @@
   .glass-opname {
     background: rgba(120, 53, 15, 0.25);
     border: 1px solid rgba(253, 224, 71, 0.20);
+    backdrop-filter: blur(var(--blur-mini));
+    -webkit-backdrop-filter: blur(var(--blur-mini));
+  }
+
+  .glass-retur {
+    background: rgba(180, 83, 9, 0.25);
+    border: 1px solid rgba(251, 191, 36, 0.20);
     backdrop-filter: blur(var(--blur-mini));
     -webkit-backdrop-filter: blur(var(--blur-mini));
   }
