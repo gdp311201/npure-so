@@ -2,6 +2,7 @@
 
 import { useState, useRef } from 'react'
 import { formatRupiah } from '@/lib/utils/format'
+import SheetImportButton from '@/components/transactions/sheet-import-button'
 
 interface Product {
   id: string
@@ -153,6 +154,8 @@ export default function SellInCart({
 
   return (
     <div className="space-y-3">
+      <SheetImportButton importType="sell_in" date={date} />
+
       <div className="glass-mini rounded-xl p-3">
         <label className="block text-[10px] font-bold uppercase text-pink-900/70 mb-1">Tanggal Barang Masuk</label>
         <input type="date" value={date} onChange={(e) => { setDate(e.target.value); setSuccess(null) }} className="custom-input w-full rounded-lg py-2 px-3 text-sm font-semibold" />
