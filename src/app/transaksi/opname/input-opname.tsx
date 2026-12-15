@@ -1,29 +1,36 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 
 interface Product {
   id: string
   name: string
-  current_stock: number
+}
+
+// Tanggal sehari sebelum `iso` (YYYY-MM-DD) — untuk label "EOD tanggal ..."
+function prevDay(iso: string): string {
+  const d = new Date(iso + 'T00:00:00Z')
+  d.setUTCDate(d.getUTCDate() - 1)
+  return d.toISOString().slice(0, 10)
 }
 
 // ✅ Single product row — sub-component for clean local state management
 function ProductRow({
   product,
+  system,
   physical,
   reason,
   onSetPhysical,
   onSetReason,
 }: {
   product: Product
+  system: number
   physical: number | null
   reason: string
   onSetPhysical: (productId: string, value: number | null) => void
   onSetReason: (productId: string, value: string) => void
 }) {
-  const system = product.current_stock
   const diff = physical === null ? null : physical - system
   const isMismatch = diff !== null && diff !== 0
 
@@ -91,10 +98,48 @@ export default function InputOpname({
   const [physicalCounts, setPhysicalCounts] = useState<Record<string, number | null>>({})
   const [reasons, setReasons] = useState<Record<string, string>>({})
   const [search, setSearch] = useState('')
+  const [systemStock, setSystemStock] = useState<Record<string, number>>({})
+  const [loadingStock, setLoadingStock] = useState(true)
+  const [stockError, setStockError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const router = useRouter()
+
+  // Stok sistem dihitung PER TANGGAL OPNAME (= stok akhir hari sebelum tanggal itu)
+  useEffect(() => {
+    if (!date) return
+    let cancelled = false
+    setLoadingStock(true)
+    setStockError(null)
+    fetch(`/api/opname/system-stock?date=${date}`, { cache: 'no-store' })
+      .then(async (r) => {
+        const j = await r.json()
+        if (!r.ok) throw new Error(j.error || 'Gagal memuat stok sistem')
+        return j
+      })
+      .then((j) => {
+        if (cancelled) return
+        setSystemStock(j.stock || {})
+        // baseline berubah → hitungan fisik sebelumnya tidak valid lagi
+        setPhysicalCounts({})
+        setReasons({})
+      })
+      .catch((e) => {
+        if (cancelled) return
+        setSystemStock({})
+        setStockError(e.message)
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingStock(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [date])
+
+  const sysOf = (productId: string) => systemStock[productId] ?? 0
+  const ready = !loadingStock && !stockError
 
   // Filtered products based on search
   const filteredProducts = useMemo(() => {
@@ -106,14 +151,14 @@ export default function InputOpname({
   const filledCount = Object.values(physicalCounts).filter((v) => v !== null).length
   const mismatchCount = products.filter((p) => {
     const phys = physicalCounts[p.id]
-    return phys !== null && phys !== p.current_stock
+    return phys !== null && phys !== undefined && phys !== sysOf(p.id)
   }).length
   const matchCount = filledCount - mismatchCount
 
   // Count products with mismatch but no reason (for validation)
   const missingReasonCount = products.filter((p) => {
     const phys = physicalCounts[p.id]
-    return phys !== null && phys !== p.current_stock && !reasons[p.id]?.trim()
+    return phys !== null && phys !== undefined && phys !== sysOf(p.id) && !reasons[p.id]?.trim()
   }).length
 
   function setPhysical(productId: string, value: number | null) {
@@ -126,7 +171,7 @@ export default function InputOpname({
 
   function fillAllWithSystem() {
     const all: Record<string, number | null> = {}
-    products.forEach((p) => { all[p.id] = p.current_stock })
+    products.forEach((p) => { all[p.id] = Math.max(0, sysOf(p.id)) })
     setPhysicalCounts(all)
     setReasons({}) // clear all reasons since no mismatch
   }
@@ -137,6 +182,10 @@ export default function InputOpname({
   }
 
   async function handleSave() {
+    if (!ready) {
+      setError('Stok sistem belum termuat. Tunggu sebentar atau ganti tanggal lalu coba lagi.')
+      return
+    }
     if (filledCount === 0) {
       setError('Belum ada produk yang dihitung fisiknya')
       return
@@ -151,12 +200,10 @@ export default function InputOpname({
     setSuccess(null)
     try {
       const items = products
-        .filter((p) => physicalCounts[p.id] !== null)
+        .filter((p) => physicalCounts[p.id] !== null && physicalCounts[p.id] !== undefined)
         .map((p) => ({
           product_id: p.id,
           physical_count: physicalCounts[p.id] as number,
-          system_count: p.current_stock,
-          difference: (physicalCounts[p.id] as number) - p.current_stock,
           reason: reasons[p.id]?.trim() || null,
         }))
 
@@ -207,6 +254,13 @@ export default function InputOpname({
             onChange={(e) => setDate(e.target.value)}
             className="custom-input w-full rounded-lg py-2 px-3 text-sm font-semibold"
           />
+          <p className="text-[10px] text-pink-900/60 mt-1">
+            {loadingStock
+              ? '⏳ Memuat stok sistem...'
+              : stockError
+              ? `⚠ ${stockError}`
+              : `Stok System = stok akhir hari (EOD) ${prevDay(date)}, belum termasuk transaksi tanggal ${date}.`}
+          </p>
         </div>
         <div>
           <label className="block text-[10px] font-bold uppercase text-pink-900/70 mb-1">Tipe Opname</label>
@@ -254,7 +308,8 @@ export default function InputOpname({
         <div className="grid grid-cols-2 gap-2">
           <button
             onClick={fillAllWithSystem}
-            className="py-2 rounded-lg text-[10px] font-bold bg-white/60 text-pink-950 border border-pink-200/60"
+            disabled={!ready}
+            className="py-2 rounded-lg text-[10px] font-bold bg-white/60 text-pink-950 border border-pink-200/60 disabled:opacity-40"
           >
             ⚡ Isi Semua = System
           </button>
@@ -290,6 +345,7 @@ export default function InputOpname({
             <ProductRow
               key={product.id}
               product={product}
+              system={sysOf(product.id)}
               physical={physicalCounts[product.id] ?? null}
               reason={reasons[product.id] ?? ''}
               onSetPhysical={setPhysical}
@@ -340,7 +396,7 @@ export default function InputOpname({
             </div>
             <button
               onClick={handleSave}
-              disabled={filledCount === 0 || saving || !!success}
+              disabled={!ready || filledCount === 0 || saving || !!success}
               className="w-full bg-gradient-to-r from-pink-400 to-rose-400 hover:from-pink-500 hover:to-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-3 px-4 rounded-xl text-sm transition shadow-lg shadow-pink-500/30"
             >
               {saving
