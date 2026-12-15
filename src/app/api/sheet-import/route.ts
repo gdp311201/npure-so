@@ -1,99 +1,92 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-import { timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { createClient } from '@/lib/supabase/server'
 
 export const runtime = 'nodejs'
 
-const ACTORS: Record<string, string> = {
-  'growspheredigpro@gmail.com': '4b948f44-b9c8-4a5a-abca-f85394ef6cee',
-  'elsakristya19@gmail.com': '8895c92e-e37c-4180-885b-29cb5f379f74',
+const SPREADSHEET_ID = '1PHX1EfY-Gs3Te7E9IPK79mwC9QQ2Rn3aRm0AFmylaeo'
+const SHEETS: Record<string, string> = {
+  sell_in: 'INPUT SELL IN',
+  sell_out: 'INPUT SELL OUT',
 }
 
-function authorized(request: NextRequest) {
-  const expected = process.env.NPURE_SHEET_IMPORT_TOKEN || ''
-  const supplied = request.headers.get('x-npure-import-token') || ''
-  if (!expected || !supplied) return false
-  const a = Buffer.from(expected)
-  const b = Buffer.from(supplied)
-  return a.length === b.length && timingSafeEqual(a, b)
+function validBridgeToken(supplied: string, expected: string) {
+  const a = Buffer.from(supplied)
+  const b = Buffer.from(expected)
+  return a.length > 0 && a.length === b.length && timingSafeEqual(a, b)
 }
 
 export async function POST(request: NextRequest) {
-  if (!authorized(request)) {
-    return NextResponse.json({ error: 'Unauthorized integration' }, { status: 401 })
-  }
-
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-  const integrationToken = process.env.NPURE_SHEET_IMPORT_TOKEN
-  if (!url || !publishableKey || !integrationToken) {
-    return NextResponse.json({ error: 'Server integration is not configured' }, { status: 500 })
-  }
-
   try {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
     const body = await request.json()
-    const actorEmail = String(body.actor_email || '').trim().toLowerCase()
-    const actorId = ACTORS[actorEmail]
-    if (!actorId) {
-      return NextResponse.json({ error: 'Akun tidak diizinkan untuk import' }, { status: 403 })
+    const action = String(body.action || '')
+    const importType = String(body.import_type || '')
+    if (!['sell_in', 'sell_out'].includes(importType)) {
+      return NextResponse.json({ error: 'Tipe import tidak valid' }, { status: 400 })
     }
 
-    const supabase = createClient(url, publishableKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    })
-
-    if (body.action === 'preview') {
-      const { spreadsheet_id, source_sheet, import_type, transaction_date, source_hash, items } = body
-      const allowedSheets: Record<string, string> = {
-        sell_in: 'INPUT SELL IN',
-        sell_out: 'INPUT SELL OUT',
-      }
-      if (allowedSheets[import_type] !== source_sheet) {
-        return NextResponse.json({ error: 'Source sheet dan tipe import tidak cocok' }, { status: 400 })
-      }
-      if (spreadsheet_id !== '1PHX1EfY-Gs3Te7E9IPK79mwC9QQ2Rn3aRm0AFmylaeo') {
-        return NextResponse.json({ error: 'Spreadsheet tidak dikenal' }, { status: 400 })
-      }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(transaction_date || '')) ||
-          !/^[a-f0-9]{64}$/i.test(String(source_hash || '')) ||
-          !Array.isArray(items) || items.length > 1000) {
-        return NextResponse.json({ error: 'Format tanggal, hash, atau jumlah baris tidak valid' }, { status: 400 })
+    if (action === 'preview') {
+      const transactionDate = String(body.transaction_date || '')
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(transactionDate)) {
+        return NextResponse.json({ error: 'Tanggal transaksi tidak valid' }, { status: 400 })
       }
 
-      const { data, error } = await supabase.rpc('preview_sheet_import_gas', {
-        p_token: integrationToken,
-        p_actor_id: actorId,
-        p_spreadsheet_id: spreadsheet_id,
-        p_source_sheet: source_sheet,
-        p_import_type: import_type,
-        p_transaction_date: transaction_date,
-        p_source_hash: source_hash,
+      const bridgeUrl = process.env.NPURE_SHEET_BRIDGE_URL
+      const bridgeToken = process.env.NPURE_SHEET_BRIDGE_TOKEN
+      if (!bridgeUrl || !bridgeToken) {
+        return NextResponse.json({ error: 'Koneksi Google Sheet belum dikonfigurasi. Hubungi administrator.' }, { status: 503 })
+      }
+
+      const bridgeResponse = await fetch(bridgeUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'read', import_type: importType, transaction_date: transactionDate, token: bridgeToken }),
+        cache: 'no-store',
+      })
+      const bridgeData = await bridgeResponse.json().catch(() => null)
+      if (!bridgeResponse.ok || !bridgeData?.success) {
+        throw new Error(bridgeData?.error || 'Gagal membaca Google Sheet')
+      }
+
+      const items = bridgeData.items
+      if (!Array.isArray(items) || items.length === 0) {
+        return NextResponse.json({ error: `Tidak ada data untuk tanggal ${transactionDate} di tab ${SHEETS[importType]}.` }, { status: 404 })
+      }
+      if (items.length > 1000) {
+        return NextResponse.json({ error: 'Jumlah baris melebihi batas import (1.000).' }, { status: 400 })
+      }
+
+      const sourceHash = createHash('sha256').update(JSON.stringify(items)).digest('hex')
+      const { data, error } = await supabase.rpc('preview_sheet_import', {
+        p_spreadsheet_id: SPREADSHEET_ID,
+        p_source_sheet: SHEETS[importType],
+        p_import_type: importType,
+        p_transaction_date: transactionDate,
+        p_source_hash: sourceHash,
         p_items: items,
       })
       if (error) throw error
-      return NextResponse.json({ success: true, actor_email: actorEmail, result: data })
+      return NextResponse.json({ success: true, result: data, source_sheet: SHEETS[importType], transaction_date: transactionDate })
     }
 
-    if (body.action === 'commit') {
+    if (action === 'commit') {
       const batchId = String(body.batch_id || '')
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(batchId)) {
         return NextResponse.json({ error: 'Batch ID tidak valid' }, { status: 400 })
       }
-      const { data, error } = await supabase.rpc('commit_sheet_import_gas', {
-        p_token: integrationToken,
-        p_actor_id: actorId,
-        p_batch_id: batchId,
-      })
+      const { data, error } = await supabase.rpc('commit_sheet_import', { p_batch_id: batchId })
       if (error) throw error
-      return NextResponse.json({ success: true, actor_email: actorEmail, result: data })
+      return NextResponse.json({ success: true, result: data })
     }
 
     return NextResponse.json({ error: 'Action tidak dikenal' }, { status: 400 })
   } catch (error: unknown) {
-    const detail = error && typeof error === 'object' && 'message' in error
-      ? String((error as { message?: unknown }).message || 'Import gagal')
-      : error instanceof Error ? error.message : String(error || 'Import gagal')
-    console.error('[sheet-import] request failed', error)
+    const detail = error instanceof Error ? error.message : 'Import gagal'
+    console.error('[sheet-import] failed', error)
     return NextResponse.json({ error: detail }, { status: 400 })
   }
 }
