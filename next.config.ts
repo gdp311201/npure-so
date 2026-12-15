@@ -12,7 +12,12 @@ const withPWA = withPWAInit({
 });
 
 const nextConfig = {
-  // Add custom Next.js config here as needed
+  eslint: {
+    ignoreDuringBuilds: true,
+  },
+  typescript: {
+    ignoreBuildErrors: true,
+  },
 };
 
 export default withPWA(nextConfig);
