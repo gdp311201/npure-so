@@ -92,6 +92,7 @@ export default async function TrackingPage({
     if (tx.type === 'initial_stock' || tx.type === 'sell_in') stockAwal += tx.qty
     else if (tx.type === 'sell_out') stockAwal -= tx.qty
     else if (tx.type === 'adjustment') stockAwal += tx.qty
+    else if (tx.type === 'retur') stockAwal -= tx.qty
   })
 
   const { data: transactions } = await supabase
@@ -127,6 +128,9 @@ export default async function TrackingPage({
         runningBalance += tx.qty
         if (tx.qty > 0) dayIn += tx.qty
         else dayOut += Math.abs(tx.qty)
+      } else if (tx.type === 'retur') {
+        runningBalance -= tx.qty
+        dayOut += tx.qty
       }
     })
     rows.push({
@@ -207,6 +211,7 @@ export default async function TrackingPage({
                           : row.type === 'sell_out' ? '🛒 Sell-Out'
                           : row.type === 'initial_stock' ? '📦 Initial'
                           : row.type === 'adjustment' ? '⚙️ Adj'
+                          : row.type === 'retur' ? '🔙 Retur'
                           : row.type}
                       </td>
                       <td className="text-right py-1.5 px-1 font-mono text-emerald-400">
@@ -228,4 +233,3 @@ export default async function TrackingPage({
       )}
     </AppShell>
   )
-}

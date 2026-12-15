@@ -34,7 +34,7 @@ export default async function TrackingPage({
   const productId = params.productId
   const mode = (params.mode as 'harian' | 'mingguan' | 'bulanan') || 'bulanan'
 
-  // If no product selected, show picker only
+  // If no product selected: show picker only
   if (!productId) {
     return (
       <AppShell title="Product Tracking" showBackButton backHref="/laporan">
@@ -109,6 +109,7 @@ export default async function TrackingPage({
     if (tx.type === 'initial_stock' || tx.type === 'sell_in') stockAwal += tx.qty
     else if (tx.type === 'sell_out') stockAwal -= tx.qty
     else if (tx.type === 'adjustment') stockAwal += tx.qty
+    else if (tx.type === 'retur') stockAwal -= tx.qty
   })
 
   // Fetch transactions within period
@@ -148,6 +149,9 @@ export default async function TrackingPage({
         runningBalance += tx.qty
         if (tx.qty > 0) dayIn += tx.qty
         else dayOut += Math.abs(tx.qty)
+      } else if (tx.type === 'retur') {
+        runningBalance -= tx.qty
+        dayOut += tx.qty
       }
     })
     rows.push({ date, type: txs.length > 1 ? `${txs.length} transaksi` : txs[0].type, qty_in: dayIn, qty_out: dayOut, balance: runningBalance })
@@ -218,7 +222,7 @@ export default async function TrackingPage({
                     <tr key={i} className="border-b border-pink-100/40">
                       <td className="py-1.5 px-2 text-pink-950 font-medium">{row.date}</td>
                       <td className="py-1.5 px-1 text-pink-700/60">
-                        {row.type === 'sell_in' ? '📥 Sell-In' : row.type === 'sell_out' ? '🛒 Sell-Out' : row.type === 'initial_stock' ? '📦 Initial' : row.type === 'adjustment' ? '⚙️ Adj' : row.type}
+                        {row.type === 'sell_in' ? '📥 Sell-In' : row.type === 'sell_out' ? '🛒 Sell-Out' : row.type === 'initial_stock' ? '📦 Initial' : row.type === 'adjustment' ? '⚙️ Adj' : row.type === 'retur' ? '🔙 Retur' : row.type}
                       </td>
                       <td className="text-right py-1.5 px-1 font-mono text-emerald-400">
                         {row.qty_in > 0 ? `+${row.qty_in}` : '—'}
@@ -237,4 +241,3 @@ export default async function TrackingPage({
       )}
     </AppShell>
   )
-}
