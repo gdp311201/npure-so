@@ -1,11 +1,10 @@
 import { createClient } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
 
-export const dynamic = 'force-dynamic'
-
-// GET /api/opname/system-stock?date=YYYY-MM-DD
-// Mengembalikan stok sistem semua produk aktif per AWAL hari `date` (= EOD date-1).
-export async function GET(request: NextRequest) {
+// POST /api/opname
+// Body: { opname_date, opname_type, items: [{ product_id, physical_count, reason? }] }
+// system_count & difference dihitung di DATABASE (per tanggal opname), bukan dari klien.
+export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
@@ -13,21 +12,47 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const date = request.nextUrl.searchParams.get('date')
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return NextResponse.json({ error: 'Parameter date (YYYY-MM-DD) wajib diisi' }, { status: 400 })
+    const body = await request.json()
+    const { opname_date, opname_type, items } = body
+
+    if (!opname_date || !/^\d{4}-\d{2}-\d{2}$/.test(opname_date)) {
+      return NextResponse.json({ error: 'Tanggal opname tidak valid' }, { status: 400 })
+    }
+    if (opname_type !== 'bulanan' && opname_type !== 'event') {
+      return NextResponse.json({ error: 'Tipe opname tidak valid' }, { status: 400 })
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      return NextResponse.json({ error: 'Tidak ada produk dihitung' }, { status: 400 })
     }
 
-    const { data, error } = await supabase.rpc('get_stock_before_date', { p_date: date })
+    const payload = items.map((item: any) => ({
+      product_id: item.product_id,
+      physical_count: Number(item.physical_count),
+      reason: item.reason ? String(item.reason) : null,
+    }))
+
+    if (payload.some((p) => !Number.isInteger(p.physical_count) || p.physical_count < 0)) {
+      return NextResponse.json(
+        { error: 'Jumlah fisik harus bilangan bulat >= 0' },
+        { status: 400 }
+      )
+    }
+
+    const { data, error } = await supabase.rpc('save_opname', {
+      p_date: opname_date,
+      p_type: opname_type,
+      p_items: payload,
+    })
+
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: error.message }, { status: 400 })
     }
 
-    const stock: Record<string, number> = {}
-    for (const row of (data || []) as { product_id: string; system_stock: number }[]) {
-      stock[row.product_id] = row.system_stock
-    }
-    return NextResponse.json({ date, stock })
+    return NextResponse.json({
+      success: true,
+      opname_count: data?.opname_count ?? payload.length,
+      adjustment_count: data?.adjustment_count ?? 0,
+    })
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 })
   }
