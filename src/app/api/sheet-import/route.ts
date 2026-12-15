@@ -89,8 +89,11 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ error: 'Action tidak dikenal' }, { status: 400 })
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Import gagal'
-    return NextResponse.json({ error: message }, { status: 400 })
+  } catch (error: unknown) {
+    const detail = error && typeof error === 'object' && 'message' in error
+      ? String((error as { message?: unknown }).message || 'Import gagal')
+      : error instanceof Error ? error.message : String(error || 'Import gagal')
+    console.error('[sheet-import] request failed', error)
+    return NextResponse.json({ error: detail }, { status: 400 })
   }
 }
