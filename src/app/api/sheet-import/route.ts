@@ -10,12 +10,6 @@ const SHEETS: Record<string, string> = {
   sell_out: 'INPUT SELL OUT',
 }
 
-function validBridgeToken(supplied: string, expected: string) {
-  const a = Buffer.from(supplied)
-  const b = Buffer.from(expected)
-  return a.length > 0 && a.length === b.length && timingSafeEqual(a, b)
-}
-
 function isValidIsoDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const parsed = new Date(`${value}T00:00:00.000Z`)
@@ -31,21 +25,17 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const action = String(body.action || '')
     const importType = String(body.import_type || '')
-    if (!['sell_in', 'sell_out'].includes(importType)) {
-      return NextResponse.json({ error: 'Tipe import tidak valid' }, { status: 400 })
-    }
+    if (!['sell_in', 'sell_out'].includes(importType)) return NextResponse.json({ error: 'Tipe import tidak valid' }, { status: 400 })
 
     if (action === 'preview') {
       const transactionDate = String(body.transaction_date || '').trim()
       if (!isValidIsoDate(transactionDate)) {
-        return NextResponse.json({ error: 'Tanggal transaksi tidak valid. Pastikan tanggal dipilih dengan format YYYY-MM-DD.' }, { status: 400 })
+        return NextResponse.json({ error: `Tanggal transaksi dari aplikasi tidak valid (${transactionDate || 'kosong'}). Pilih ulang tanggal pada form.` }, { status: 400 })
       }
 
       const bridgeUrl = process.env.NPURE_SHEET_BRIDGE_URL
       const bridgeToken = process.env.NPURE_SHEET_BRIDGE_TOKEN
-      if (!bridgeUrl || !bridgeToken) {
-        return NextResponse.json({ error: 'Koneksi Google Sheet belum dikonfigurasi. Hubungi administrator.' }, { status: 503 })
-      }
+      if (!bridgeUrl || !bridgeToken) return NextResponse.json({ error: 'Koneksi Google Sheet belum dikonfigurasi. Hubungi administrator.' }, { status: 503 })
 
       const bridgeResponse = await fetch(bridgeUrl, {
         method: 'POST',
@@ -54,17 +44,11 @@ export async function POST(request: NextRequest) {
         cache: 'no-store',
       })
       const bridgeData = await bridgeResponse.json().catch(() => null)
-      if (!bridgeResponse.ok || !bridgeData?.success) {
-        throw new Error(bridgeData?.error || 'Gagal membaca Google Sheet')
-      }
+      if (!bridgeResponse.ok || !bridgeData?.success) throw new Error(bridgeData?.error || 'Gagal membaca Google Sheet')
 
       const items = bridgeData.items
-      if (!Array.isArray(items) || items.length === 0) {
-        return NextResponse.json({ error: `Tidak ada data untuk tanggal ${transactionDate} di tab ${SHEETS[importType]}.` }, { status: 404 })
-      }
-      if (items.length > 1000) {
-        return NextResponse.json({ error: 'Jumlah baris melebihi batas import (1.000).' }, { status: 400 })
-      }
+      if (!Array.isArray(items) || items.length === 0) return NextResponse.json({ error: `Tidak ada data untuk tanggal ${transactionDate} di tab ${SHEETS[importType]}.` }, { status: 404 })
+      if (items.length > 1000) return NextResponse.json({ error: 'Jumlah baris melebihi batas import (1.000).' }, { status: 400 })
 
       const sourceHash = createHash('sha256').update(JSON.stringify(items)).digest('hex')
       const { data, error } = await supabase.rpc('preview_sheet_import', {
@@ -81,14 +65,11 @@ export async function POST(request: NextRequest) {
 
     if (action === 'commit') {
       const batchId = String(body.batch_id || '')
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(batchId)) {
-        return NextResponse.json({ error: 'Batch ID tidak valid' }, { status: 400 })
-      }
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(batchId)) return NextResponse.json({ error: 'Batch ID tidak valid' }, { status: 400 })
       const { data, error } = await supabase.rpc('commit_sheet_import', { p_batch_id: batchId })
       if (error) throw error
       return NextResponse.json({ success: true, result: data })
     }
-
     return NextResponse.json({ error: 'Action tidak dikenal' }, { status: 400 })
   } catch (error: unknown) {
     const detail = error instanceof Error ? error.message : 'Import gagal'
