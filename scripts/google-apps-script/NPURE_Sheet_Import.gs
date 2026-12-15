@@ -4,7 +4,7 @@
  * Configure Script Properties:
  *   NPURE_API_URL = https://npure-so.vercel.app
  *   NPURE_IMPORT_TOKEN = same secret as Vercel NPURE_SHEET_IMPORT_TOKEN
- *   NPURE_ACTOR_EMAIL = growspheredigpro@gmail.com OR elsakristya19@gmail.com
+ * Actor identity is selected in a prompt each time you run an import.
  */
 
 const NPURE_SPREADSHEET_ID = '1PHX1EfY-Gs3Te7E9IPK79mwC9QQ2Rn3aRm0AFmylaeo';
@@ -25,10 +25,16 @@ function runNpureImport_(importType) {
   const props = PropertiesService.getScriptProperties();
   const apiUrl = (props.getProperty('NPURE_API_URL') || '').replace(/\/$/, '');
   const token = props.getProperty('NPURE_IMPORT_TOKEN') || '';
-  const actorEmail = (props.getProperty('NPURE_ACTOR_EMAIL') || '').trim().toLowerCase();
+  if (!apiUrl || !token) {
+    ui.alert('Konfigurasi belum lengkap. Isi NPURE_API_URL dan NPURE_IMPORT_TOKEN di Apps Script → Project Settings → Script Properties.');
+    return;
+  }
 
-  if (!apiUrl || !token || !actorEmail) {
-    ui.alert('Konfigurasi belum lengkap. Isi NPURE_API_URL, NPURE_IMPORT_TOKEN, dan NPURE_ACTOR_EMAIL di Apps Script → Project Settings → Script Properties.');
+  const identity = ui.prompt('Akun pencatat import', 'Masukkan email akun NPURE SO:\\ngrowspheredigpro@gmail.com atau elsakristya19@gmail.com', ui.ButtonSet.OK_CANCEL);
+  if (identity.getSelectedButton() !== ui.Button.OK) return;
+  const actorEmail = identity.getResponseText().trim().toLowerCase();
+  if (!['growspheredigpro@gmail.com', 'elsakristya19@gmail.com'].includes(actorEmail)) {
+    ui.alert('Email akun tidak dikenali. Import dibatalkan.');
     return;
   }
 
