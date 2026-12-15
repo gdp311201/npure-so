@@ -106,11 +106,9 @@ export default function SheetImportButton({ importType, date }: { importType: 's
               </button>}
 
               {preview && <div className="mt-3 space-y-3">
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <Summary label="Baris sumber" value={preview.total_rows} />
-                  <Summary label="Cocok" value={preview.mapped_rows} />
-                  <Summary label="Dikecualikan" value={preview.excluded_rows} />
-                  <Summary label="Error" value={preview.error_rows} />
+                <div className="grid grid-cols-2 gap-2">
+                  <Summary label="Jumlah SKU" value={new Set((preview.rows ?? []).map(row => row.source_product_name.trim().toLocaleLowerCase().replace(/\s+/g, ' ')).filter(Boolean)).size} />
+                  <Summary label="Total Quantity" value={(preview.rows ?? []).reduce((total, row) => total + (Number.isFinite(Number(row.quantity)) ? Number(row.quantity) : 0), 0)} />
                 </div>
                 {preview.rows && preview.rows.length > 0 && <div className="overflow-hidden rounded-xl border border-emerald-400/15">
                   <div className="max-h-[30dvh] overflow-auto">
