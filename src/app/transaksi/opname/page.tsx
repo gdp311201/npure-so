@@ -1,78 +1,59 @@
 import { createClient } from '@/lib/supabase/server'
-import AppShell from '@/components/layout/app-shell'
-import { getTodayISO } from '@/lib/utils/format'
-import OpnameTabs from './opname-tabs'
-import InputOpname from './input-opname'
-import HistoryOpname from './history-opname'
+import { NextRequest, NextResponse } from 'next/server'
 
-// Force dynamic rendering — ensures Supabase queries always return fresh data
-// Critical for History tab: after delete, page reload must show updated data
-export const dynamic = 'force-dynamic'
-export const revalidate = 0
+// POST /api/opname
+// Body: { opname_date, opname_type, items: [{ product_id, physical_count, reason? }] }
+// system_count & difference dihitung di DATABASE (per tanggal opname), bukan dari klien.
+export async function POST(request: NextRequest) {
+  try {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
 
-interface Product {
-  id: string
-  name: string
-  current_stock: number
-}
+    const body = await request.json()
+    const { opname_date, opname_type, items } = body
 
-interface OpnameRow {
-  id: string
-  opname_date: string
-  opname_type: string
-  physical_count: number
-  system_count: number
-  difference: number
-  reason: string | null
-  note: string | null
-  created_at: string
-  product_id: { id: string; name: string }
-}
+    if (!opname_date || !/^\d{4}-\d{2}-\d{2}$/.test(opname_date)) {
+      return NextResponse.json({ error: 'Tanggal opname tidak valid' }, { status: 400 })
+    }
+    if (opname_type !== 'bulanan' && opname_type !== 'event') {
+      return NextResponse.json({ error: 'Tipe opname tidak valid' }, { status: 400 })
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      return NextResponse.json({ error: 'Tidak ada produk dihitung' }, { status: 400 })
+    }
 
-export default async function OpnamePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ tab?: string }>
-}) {
-  const params = await searchParams
-  const tab = params.tab === 'history' ? 'history' : 'input'
-  const supabase = await createClient()
+    const payload = items.map((item: any) => ({
+      product_id: item.product_id,
+      physical_count: Number(item.physical_count),
+      reason: item.reason ? String(item.reason) : null,
+    }))
 
-  // Fetch products (for input tab) — active only, ordered by name
-  const { data: productsData } = await supabase
-    .from('v_product_summary')
-    .select('id, name, current_stock')
-    .eq('is_active', true)
-    .order('name')
+    if (payload.some((p) => !Number.isInteger(p.physical_count) || p.physical_count < 0)) {
+      return NextResponse.json(
+        { error: 'Jumlah fisik harus bilangan bulat >= 0' },
+        { status: 400 }
+      )
+    }
 
-  // Fetch all past opnames (for history tab) — join product name
-  const { data: opnamesData } = await supabase
-    .from('stock_opname')
-    .select(`
-      id, opname_date, opname_type, physical_count, system_count,
-      difference, reason, note, created_at,
-      product_id (id, name)
-    `)
-    .order('opname_date', { ascending: false })
-    .order('created_at', { ascending: false })
+    const { data, error } = await supabase.rpc('save_opname', {
+      p_date: opname_date,
+      p_type: opname_type,
+      p_items: payload,
+    })
 
-  const products = (productsData as Product[]) || []
-  const opnames = (opnamesData as unknown as OpnameRow[]) || []
-  const today = getTodayISO()
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
+    }
 
-  return (
-    <AppShell title="Stock Opname" showBackButton backHref="/transaksi">
-      {/* Tabs UI */}
-      <OpnameTabs activeTab={tab} />
-
-      {/* Tab content */}
-      <div className="mt-4">
-        {tab === 'input' ? (
-          <InputOpname products={products} defaultDate={today} />
-        ) : (
-          <HistoryOpname opnames={opnames} />
-        )}
-      </div>
-    </AppShell>
-  )
+    return NextResponse.json({
+      success: true,
+      opname_count: data?.opname_count ?? payload.length,
+      adjustment_count: data?.adjustment_count ?? 0,
+    })
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message }, { status: 500 })
+  }
 }
