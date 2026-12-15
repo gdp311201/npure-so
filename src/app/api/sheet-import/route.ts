@@ -16,6 +16,12 @@ function validBridgeToken(supplied: string, expected: string) {
   return a.length > 0 && a.length === b.length && timingSafeEqual(a, b)
 }
 
+function isValidIsoDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00.000Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+}
+
 export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient()
@@ -30,9 +36,9 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === 'preview') {
-      const transactionDate = String(body.transaction_date || '')
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(transactionDate)) {
-        return NextResponse.json({ error: 'Tanggal transaksi tidak valid' }, { status: 400 })
+      const transactionDate = String(body.transaction_date || '').trim()
+      if (!isValidIsoDate(transactionDate)) {
+        return NextResponse.json({ error: 'Tanggal transaksi tidak valid. Pastikan tanggal dipilih dengan format YYYY-MM-DD.' }, { status: 400 })
       }
 
       const bridgeUrl = process.env.NPURE_SHEET_BRIDGE_URL
