@@ -24,8 +24,9 @@ export async function POST(request: NextRequest) {
   }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !serviceKey) {
+  const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  const integrationToken = process.env.NPURE_SHEET_IMPORT_TOKEN
+  if (!url || !publishableKey || !integrationToken) {
     return NextResponse.json({ error: 'Server integration is not configured' }, { status: 500 })
   }
 
@@ -37,21 +38,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Akun tidak diizinkan untuk import' }, { status: 403 })
     }
 
-    const supabase = createClient(url, serviceKey, {
+    const supabase = createClient(url, publishableKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     })
-
-    const { data: actor, error: actorError } = await supabase
-      .from('profiles')
-      .select('id,email,role')
-      .eq('id', actorId)
-      .eq('email', actorEmail)
-      .eq('role', 'admin')
-      .maybeSingle()
-
-    if (actorError || !actor) {
-      return NextResponse.json({ error: 'Akun tidak lagi memiliki akses import' }, { status: 403 })
-    }
 
     if (body.action === 'preview') {
       const { spreadsheet_id, source_sheet, import_type, transaction_date, source_hash, items } = body
@@ -65,7 +54,14 @@ export async function POST(request: NextRequest) {
       if (spreadsheet_id !== '1PHX1EfY-Gs3Te7E9IPK79mwC9QQ2Rn3aRm0AFmylaeo') {
         return NextResponse.json({ error: 'Spreadsheet tidak dikenal' }, { status: 400 })
       }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(transaction_date || '')) ||
+          !/^[a-f0-9]{64}$/i.test(String(source_hash || '')) ||
+          !Array.isArray(items) || items.length > 1000) {
+        return NextResponse.json({ error: 'Format tanggal, hash, atau jumlah baris tidak valid' }, { status: 400 })
+      }
+
       const { data, error } = await supabase.rpc('preview_sheet_import_gas', {
+        p_token: integrationToken,
         p_actor_id: actorId,
         p_spreadsheet_id: spreadsheet_id,
         p_source_sheet: source_sheet,
@@ -80,7 +76,11 @@ export async function POST(request: NextRequest) {
 
     if (body.action === 'commit') {
       const batchId = String(body.batch_id || '')
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(batchId)) {
+        return NextResponse.json({ error: 'Batch ID tidak valid' }, { status: 400 })
+      }
       const { data, error } = await supabase.rpc('commit_sheet_import_gas', {
+        p_token: integrationToken,
         p_actor_id: actorId,
         p_batch_id: batchId,
       })
