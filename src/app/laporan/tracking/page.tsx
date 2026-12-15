@@ -24,7 +24,6 @@ export default async function TrackingPage({
   const params = await searchParams
   const supabase = await createClient()
 
-  // Fetch all active products for picker
   const { data: allProducts } = await supabase
     .from('v_product_summary')
     .select('id, name')
@@ -34,7 +33,6 @@ export default async function TrackingPage({
   const productId = params.productId
   const mode = (params.mode as 'harian' | 'mingguan' | 'bulanan') || 'bulanan'
 
-  // If no product selected: show picker only
   if (!productId) {
     return (
       <AppShell title="Product Tracking" showBackButton backHref="/laporan">
@@ -55,7 +53,6 @@ export default async function TrackingPage({
     )
   }
 
-  // Calculate date range
   let dateFrom: string, dateTo: string, periodLabel: string
 
   if (mode === 'harian') {
@@ -85,14 +82,12 @@ export default async function TrackingPage({
     periodLabel = `${BULAN_LIST[month - 1]} ${year}`
   }
 
-  // Fetch product info
   const { data: product } = await supabase
     .from('products')
     .select('name')
     .eq('id', productId)
     .single()
 
-  // Fetch stock BEFORE period (day before dateFrom)
   const dayBefore = new Date(dateFrom)
   dayBefore.setDate(dayBefore.getDate() - 1)
   const dayBeforeStr = `${dayBefore.getFullYear()}-${String(dayBefore.getMonth() + 1).padStart(2, '0')}-${String(dayBefore.getDate()).padStart(2, '0')}`
@@ -112,7 +107,6 @@ export default async function TrackingPage({
     else if (tx.type === 'retur') stockAwal -= tx.qty
   })
 
-  // Fetch transactions within period
   const { data: transactions } = await supabase
     .from('stock_transactions')
     .select('type, qty, transaction_date, unit_price')
@@ -122,19 +116,16 @@ export default async function TrackingPage({
     .lte('transaction_date', dateTo)
     .order('transaction_date', { ascending: true })
 
-  // Calculate running balance
   let runningBalance = stockAwal
   const rows: TransactionRow[] = []
-
-  // Group by date
   const byDate = new Map<string, { type: string; qty: number }[]>()
+
   transactions?.forEach((tx) => {
     const date = tx.transaction_date
     if (!byDate.has(date)) byDate.set(date, [])
     byDate.get(date)!.push({ type: tx.type, qty: tx.qty })
   })
 
-  // Build rows with running balance
   byDate.forEach((txs, date) => {
     let dayIn = 0
     let dayOut = 0
@@ -172,7 +163,6 @@ export default async function TrackingPage({
 
       {product && (
         <div className="space-y-3">
-          {/* Product info + period */}
           <div className="glass-card rounded-2xl p-4">
             <div className="flex items-center justify-between mb-2">
               <h2 className="text-sm font-bold text-pink-950">{product.name}</h2>
@@ -200,7 +190,6 @@ export default async function TrackingPage({
             </div>
           </div>
 
-          {/* Mutasi table */}
           {rows.length === 0 ? (
             <div className="glass-card rounded-2xl p-6 text-center">
               <p className="text-xs font-bold text-pink-900/70">Tidak ada transaksi pada periode ini</p>
@@ -241,3 +230,4 @@ export default async function TrackingPage({
       )}
     </AppShell>
   )
+}

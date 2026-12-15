@@ -30,7 +30,6 @@ export default async function TrackingPage({
   const productId = params.productId
   const mode = params.mode === 'custom' ? 'custom' : 'bulanan'
 
-  // === No product selected: show picker + empty state ===
   if (!productId) {
     return (
       <AppShell title="Product Tracking" showBackButton backHref="/produk">
@@ -50,7 +49,6 @@ export default async function TrackingPage({
     )
   }
 
-  // === Compute date range based on mode ===
   let dateFrom: string, dateTo: string, periodLabel: string
 
   if (mode === 'custom') {
@@ -68,14 +66,12 @@ export default async function TrackingPage({
     periodLabel = `${BULAN_LIST[month - 1]} ${year}`
   }
 
-  // === Fetch product + opening balance + period transactions ===
   const { data: product } = await supabase
     .from('products')
     .select('name')
     .eq('id', productId)
     .single()
 
-  // Stock awal = sum of all tx BEFORE dateFrom
   const dayBefore = new Date(dateFrom)
   dayBefore.setDate(dayBefore.getDate() - 1)
   const dayBeforeStr = `${dayBefore.getFullYear()}-${String(dayBefore.getMonth() + 1).padStart(2, '0')}-${String(dayBefore.getDate()).padStart(2, '0')}`
@@ -104,7 +100,6 @@ export default async function TrackingPage({
     .lte('transaction_date', dateTo)
     .order('transaction_date', { ascending: true })
 
-  // === Build running balance rows ===
   let runningBalance = stockAwal
   const rows: TransactionRow[] = []
   const byDate = new Map<string, { type: string; qty: number }[]>()
@@ -156,7 +151,6 @@ export default async function TrackingPage({
         searchParams={params}
       />
 
-      {/* Summary card + mutation table */}
       {product && (
         <div className="space-y-3 mt-5">
           <div className="glass-card rounded-2xl p-4">
@@ -233,3 +227,4 @@ export default async function TrackingPage({
       )}
     </AppShell>
   )
+}
