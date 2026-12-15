@@ -73,6 +73,7 @@ export default function SheetImportButton({
       const result = await requestImport({ action: 'commit', batch_id: preview.batch_id })
       setMessage(`Import ${importType === 'sell_in' ? 'Sell In' : 'Sell Out'} berhasil. ${result.imported_rows ?? preview.mapped_rows} baris diproses.${result.total_qty != null ? ` Total ${result.total_qty} pcs.` : ''}`)
       setPreview(null)
+      setOpen(false)
       router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan import')
@@ -118,12 +119,12 @@ export default function SheetImportButton({
 
             {preview && (
               <div className="mt-3 space-y-3">
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {typeof preview.total_rows === 'number' && <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <Summary label="Baris sumber" value={preview.total_rows} />
                   <Summary label="Cocok" value={preview.mapped_rows} />
                   <Summary label="Dikecualikan" value={preview.excluded_rows} />
                   <Summary label="Error" value={preview.error_rows} />
-                </div>
+                </div>}
                 {preview.rows && preview.rows.length > 0 && (
                   <div className="max-h-64 overflow-auto rounded-xl border border-pink-100">
                     <table className="w-full text-left text-[11px]">
