@@ -22,7 +22,7 @@ export default async function LoginPage() {
             alt="NPURE"
             className="h-16 w-auto mx-auto mb-3 mascot-float-glow"
           />
-          <p className="text-sm text-pink-800/70 font-medium">Stock Opname System</p>
+          <p className="text-sm text-pink-800/70 font-medium">Stock Opname System - Elsa Rahma</p>
         </div>
         <LoginForm />
       </div>
